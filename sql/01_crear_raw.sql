@@ -8,3 +8,10 @@ CREATE TABLE raw.fixtures (
     archivo_origen  TEXT         NOT NULL,
     cargado_en      TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
+
+CREATE TABLE raw.fixture_details (
+    fixture_id      BIGINT       PRIMARY KEY REFERENCES raw.fixtures (fixture_id),
+    payload         JSONB        NOT NULL,
+    archivo_origen  TEXT         NOT NULL,
+    cargado_en      TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
