@@ -2,6 +2,8 @@ import os
 import json
 from datetime import datetime
 from pathlib import Path
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 import requests
 from dotenv import load_dotenv
@@ -15,6 +17,21 @@ BASE_URL = "https://v3.football.api-sports.io"
 HEADERS = {"x-apisports-key": API_KEY}
 CARPETA_RAW = Path("data/raw")
 
+def crear_sesion():
+    """Sesión HTTP que reintenta sola los errores pasajeros."""
+    reintentos = Retry(
+        total=3,                                    # hasta 3 reintentos
+        backoff_factor=2,                           # espera creciente: ~2, 4, 8 segundos
+        status_forcelist=[429, 500, 502, 503, 504], # solo errores pasajeros
+        allowed_methods=["GET"],                    # solo métodos seguros
+        respect_retry_after_header=True,            # si la API dice "espera X segundos", obedece
+    )
+    sesion = requests.Session()
+    sesion.mount("https://", HTTPAdapter(max_retries=reintentos))
+    return sesion
+
+
+SESION = crear_sesion()
 
 class ErrorAPI(Exception):
     """Error que devuelve la API dentro de una respuesta 200."""
@@ -22,7 +39,9 @@ class ErrorAPI(Exception):
 
 def consultar(endpoint, params=None):
     """Hace una petición a la API. Lanza ErrorAPI si vienen errores en la respuesta."""
-    respuesta = requests.get(f"{BASE_URL}/{endpoint}", headers=HEADERS, params=params, timeout=30)
+    respuesta = SESION.get(
+        f"{BASE_URL}/{endpoint}", headers=HEADERS, params=params, timeout=30
+    )
     respuesta.raise_for_status()
     datos = respuesta.json()
     if datos.get("errors"):

@@ -1,12 +1,18 @@
+import time
+
 from psycopg.types.json import Jsonb
 
-import time
 from api import consultar, guardar_raw
 from db import conectar
+from ejecuciones import iniciar_ejecucion, finalizar_ejecucion
+from registro import obtener_logger
 
+PROCESO = "descargar_detalle"
 MARGEN_SEGURIDAD = 10
 MAX_PARTIDOS_POR_EJECUCION = 80
-PAUSA_SEGUNDOS = 7   # prueba con 1; después lo subimos
+PAUSA_SEGUNDOS = 7
+
+log = obtener_logger(PROCESO)
 
 SQL_PENDIENTES = """
     SELECT f.fixture_id
@@ -29,33 +35,52 @@ def consultas_disponibles():
     return cuota["limit_day"] - cuota["current"] - MARGEN_SEGURIDAD
 
 
-# 1) ¿Qué falta?
-with conectar() as conn:
-    pendientes = [fila[0] for fila in conn.execute(SQL_PENDIENTES).fetchall()]
-
-print(f"Partidos sin detalle: {len(pendientes)}")
-if not pendientes:
-    raise SystemExit("No hay nada pendiente. Todo al día.")
-
-# 2) ¿Cuánto puedo gastar hoy?
-disponibles = consultas_disponibles()
-cantidad = min(len(pendientes), disponibles, MAX_PARTIDOS_POR_EJECUCION)
-print(f"Consultas disponibles: {disponibles} | Procesaré: {cantidad}")
-
-if cantidad <= 0:
-    raise SystemExit("Sin cuota disponible por hoy. Vuelve a correrlo mañana.")
-
-# 3) Un partido por consulta, cada uno en su propia transacción
-for numero, fixture_id in enumerate(pendientes[:cantidad], start=1):
-    datos = consultar("fixtures", params={"id": fixture_id})
-    ruta = guardar_raw(datos, f"detalle_{fixture_id}")
-
-    filas = [(p["fixture"]["id"], Jsonb(p), ruta.name) for p in datos["response"]]
+def ejecutar(progreso):
+    """Descarga el detalle de los partidos pendientes. Actualiza 'progreso' a medida que avanza."""
     with conectar() as conn:
-        with conn.cursor() as cur:
-            cur.executemany(SQL_INSERT, filas)
+        pendientes = [fila[0] for fila in conn.execute(SQL_PENDIENTES).fetchall()]
 
-    print(f"[{numero}/{cantidad}] Partido {fixture_id}: {len(filas)} recibido(s), {cur.rowcount} insertado(s)")
-    time.sleep(PAUSA_SEGUNDOS)
+    log.info("Partidos sin detalle: %s", len(pendientes))
+    if not pendientes:
+        log.info("No hay nada pendiente. Todo al día.")
+        return
 
-print("Ejecución terminada.")
+    disponibles = consultas_disponibles()
+    cantidad = min(len(pendientes), disponibles, MAX_PARTIDOS_POR_EJECUCION)
+    log.info("Consultas disponibles: %s | Procesaré: %s", disponibles, cantidad)
+
+    if cantidad <= 0:
+        log.warning("Sin cuota disponible por hoy. Vuelve a correrlo mañana.")
+        return
+
+    for numero, fixture_id in enumerate(pendientes[:cantidad], start=1):
+        datos = consultar("fixtures", params={"id": fixture_id})
+        ruta = guardar_raw(datos, f"detalle_{fixture_id}")
+
+        filas = [(p["fixture"]["id"], Jsonb(p), ruta.name) for p in datos["response"]]
+        if not filas:
+            log.warning("Partido %s: la API no devolvió datos", fixture_id)
+
+        with conectar() as conn:
+            with conn.cursor() as cur:
+                cur.executemany(SQL_INSERT, filas)
+                progreso["insertados"] += cur.rowcount
+
+        log.info("[%s/%s] Partido %s: %s insertado(s)", numero, cantidad, fixture_id, cur.rowcount)
+        time.sleep(PAUSA_SEGUNDOS)
+
+
+if __name__ == "__main__":
+    progreso = {"insertados": 0}
+    ejecucion_id = iniciar_ejecucion(PROCESO)
+    log.info("Inicio de la ejecución %s", ejecucion_id)
+
+    try:
+        ejecutar(progreso)
+    except (Exception, KeyboardInterrupt) as error:
+        log.exception("La ejecución %s falló", ejecucion_id)
+        finalizar_ejecucion(ejecucion_id, "error", progreso["insertados"], repr(error))
+        raise SystemExit(1)
+    else:
+        finalizar_ejecucion(ejecucion_id, "ok", progreso["insertados"])
+        log.info("Fin de la ejecución %s: %s partidos insertados", ejecucion_id, progreso["insertados"])
