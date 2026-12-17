@@ -1,0 +1,46 @@
+version: 2
+
+models:
+  - name: stg_partidos
+    description: "Un registro por partido de la Primera División, con los campos del JSON ya extraídos y tipados."
+    columns:
+      - name: partido_id
+        description: "Identificador del partido en API-Football."
+        data_tests:
+          - unique
+          - not_null
+      - name: temporada
+        data_tests:
+          - not_null
+      - name: estado
+        description: "Código corto del estado del partido (FT = terminado, PST = postergado, etc.)."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['FT', 'AET', 'PEN', 'AWD', 'WO', 'PST', 'CANC', 'ABD', 'NS', 'TBD']
+      - name: equipo_local_id
+        data_tests:
+          - not_null
+      - name: equipo_visita_id
+        data_tests:
+          - not_null
+
+  - name: stg_eventos
+    description: "Un registro por evento de partido (gol, tarjeta, cambio, VAR)."
+    columns:
+      - name: evento_id
+        description: "Clave sustituta: partido_id + posición del evento en la lista."
+        data_tests:
+          - unique
+          - not_null
+      - name: partido_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_partidos')
+                field: partido_id
+      - name: tipo
+        data_tests:
+          - not_null

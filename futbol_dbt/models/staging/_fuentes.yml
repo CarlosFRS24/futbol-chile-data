@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: raw
+    description: "Datos crudos cargados desde API-Football por los scripts de ingesta en Python."
+    schema: raw
+    tables:
+      - name: fixtures
+        description: "Un registro por partido de la Primera División, con el JSON completo del endpoint /fixtures."
+        loaded_at_field: cargado_en
+      - name: fixture_details
+        description: "Detalle de cada partido (eventos, alineaciones, estadísticas, jugadores) desde /fixtures?id=."
+        loaded_at_field: cargado_en
+      - name: standings
+        description: "Tabla de posiciones oficial de la API, un registro por liga y temporada."
+        loaded_at_field: cargado_en
