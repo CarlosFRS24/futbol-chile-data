@@ -44,3 +44,16 @@ models:
       - name: tipo
         data_tests:
           - not_null
+          
+  - name: stg_participaciones
+    description: "Un registro por equipo y partido: cada partido visto desde el local y desde la visita."
+    columns:
+      - name: participacion_id
+        data_tests:
+          - unique
+          - not_null
+      - name: condicion
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['local', 'visita']

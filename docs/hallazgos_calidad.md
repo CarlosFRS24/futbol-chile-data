@@ -12,3 +12,4 @@
 - **Regla:** contar el partido en la tabla de posiciones; excluirlo de estadísticas de juego.
 - **Alineaciones:** la API devuelve 2 registros de alineación, pero con formación,
   titulares y suplentes en NULL (no listas vacías). Tratar NULL y lista vacía como "sin alineación".
+- **Gestión de datos Maestros** la API devuelve los nombres de los equipos sin tildes y sin ñ, implementar tabla de mapeo en la semana 6.

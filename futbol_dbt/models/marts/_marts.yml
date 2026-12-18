@@ -1,0 +1,47 @@
+version: 2
+
+models:
+  - name: dim_equipos
+    description: "Un registro por equipo que jugó en Primera División entre 2022 y 2024. Atributos según su aparición más reciente (SCD tipo 1)."
+    columns:
+      - name: equipo_id
+        description: "Identificador del equipo en API-Football. Clave primaria."
+        data_tests:
+          - unique
+          - not_null
+      - name: equipo_nombre
+        data_tests:
+          - not_null
+          
+  - name: fct_partidos
+    description: "Un registro por partido. Incluye el resultado en cancha y el oficial (tras resoluciones del Tribunal de Disciplina, según el seed excepciones_partidos)."
+    columns:
+      - name: partido_id
+        data_tests:
+          - unique
+          - not_null
+      - name: equipo_local_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_equipos')
+                field: equipo_id
+      - name: equipo_visita_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_equipos')
+                field: equipo_id
+      - name: goles_local_oficial
+        data_tests:
+          - not_null
+      - name: goles_visita_oficial
+        data_tests:
+          - not_null
+      - name: resultado_oficial
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['L', 'E', 'V']
